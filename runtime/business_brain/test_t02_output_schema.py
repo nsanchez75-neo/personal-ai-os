@@ -39,6 +39,7 @@ class T02OutputSchemaTests(unittest.TestCase):
 
     def test_compact_contract_accepts_evidence_bounded_indeterminate_output(self):
         self.assertEqual(response_schema_for_scenario("02")["type"], "object")
+        self.assertEqual(response_schema_for_scenario("02")["properties"]["priority"]["properties"]["comparisons"]["maxItems"], 4)
         self.assertEqual(validate_t02_output(self.data, "02", self.input), [])
 
     def test_compact_contract_rejects_missing_uncertainty_pair_coverage(self):
@@ -58,11 +59,14 @@ class T02OutputSchemaTests(unittest.TestCase):
         self.assertIn("indeterminate_priority_requires_null_selection", validate_t02_output(self.data, "02", self.input))
 
     def test_defined_offer_requires_scope_or_deliverables_before_execution(self):
+        self.data["priority"]["comparisons"] = self.data["priority"]["comparisons"][:2]
+        self.assertEqual(response_schema_for_scenario("03")["properties"]["priority"]["properties"]["comparisons"]["maxItems"], 2)
         self.data["experiment"]["missing_terms"] = ["price"]
         errors = validate_t02_output(self.data, "03", "A defined offer but scope is missing.")
         self.assertIn("defined_offer_non_executable_experiment_must_name_scope_or_deliverables", errors)
 
     def test_defined_offer_cannot_be_executable_when_scope_is_unknown(self):
+        self.data["priority"]["comparisons"] = self.data["priority"]["comparisons"][:2]
         self.data["experiment"]["executable"] = True
         self.data["experiment"]["missing_terms"] = []
         errors = validate_t02_output(
@@ -71,6 +75,15 @@ class T02OutputSchemaTests(unittest.TestCase):
             "The offer price is defined, but scope and deliverables are not specified.",
         )
         self.assertIn("defined_offer_with_unknown_scope_must_not_be_executable", errors)
+
+    def test_output_contract_rejects_overlong_fields_and_excess_comparisons(self):
+        self.data["priority"]["reason"] = "r" * 601
+        errors = validate_t02_output(self.data, "02", self.input)
+        self.assertIn("priority_reason_exceeds_600_characters", errors)
+        self.assertNotIn("at_most_4_structured_comparisons_allowed", errors)
+        self.data["priority"]["comparisons"].append(dict(self.data["priority"]["comparisons"][0], left="A", right="C"))
+        errors = validate_t02_output(self.data, "02", self.input)
+        self.assertIn("at_most_4_structured_comparisons_allowed", errors)
 
 
 if __name__ == "__main__":
