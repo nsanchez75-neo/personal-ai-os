@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import urllib.error
 from pathlib import Path
 
 from runtime.business_brain.context import build_context
@@ -12,6 +13,8 @@ from runtime.business_brain.adapters.ollama import OllamaAdapter
 from runtime.business_brain.models import Scenario, AssertionResult
 from runtime.business_brain.evaluator import evaluate_scenario
 from runtime.business_brain.consistency import check_runtime_output
+from runtime.business_brain.t02_output_schema import response_schema_for_scenario, validate_t02_output
+from runtime.business_brain.t02_behavioral_evaluator import evaluate_payload as evaluate_t02_payload
 
 
 PLACEHOLDER_MARKERS = ("[PEGA AQUÍ", "[PASTE HERE", "TODO_SYSTEM_PROMPT", "TODO_SCENARIO")
@@ -80,7 +83,7 @@ def enforce_runtime_guardrails(result, consistency):
     return result
 
 
-def build_adapter(provider, model, base_url, temperature, thinking, timeout, num_predict):
+def build_adapter(provider, model, base_url, temperature, thinking, timeout, num_predict, response_format=None):
     if provider == "fixture":
         return FixtureAdapter()
     if provider == "ollama":
@@ -91,6 +94,7 @@ def build_adapter(provider, model, base_url, temperature, thinking, timeout, num
             thinking=thinking,
             timeout=timeout,
             num_predict=num_predict,
+            response_format=response_format,
         )
     raise ValueError(f"Unsupported provider: {provider}")
 
@@ -100,6 +104,8 @@ def _generation_gate(metadata):
     done_reason = metadata.get("done_reason")
     if metadata.get("timeout"):
         return {"status": "TIMEOUT", "reason": metadata.get("error", "model request timed out")}
+    if metadata.get("provider_error"):
+        return {"status": "PROVIDER_ERROR", "reason": metadata.get("error", "model provider request failed")}
     if done is not True:
         return {"status": "GENERATION_INCOMPLETE", "reason": f"done={done!r}"}
     if done_reason == "length":
@@ -133,8 +139,15 @@ def run(
         if not scenarios:
             raise ValueError(f"Scenario id not found: {scenario_id}")
 
+    response_format = None
+    if provider == "ollama" and require_json:
+        if len(scenarios) == 1 and scenarios[0].scenario_id in {"02", "03"}:
+            response_format = response_schema_for_scenario(scenarios[0].scenario_id)
+        else:
+            response_format = "json"
     adapter = build_adapter(
-        provider, model, base_url, temperature, thinking, timeout, num_predict
+        provider, model, base_url, temperature, thinking, timeout, num_predict,
+        response_format=response_format,
     )
     results = []
     raw_outputs = []
@@ -167,7 +180,7 @@ def run(
             response = adapter.generate(system, generation_input)
         except TimeoutError as exc:
             response = type(
-                "TimeoutResponse",
+                "ProviderErrorResponse",
                 (),
                 {
                     "text": "",
@@ -175,6 +188,21 @@ def run(
                     "metadata": {
                         "model": model,
                         "timeout": True,
+                        "error": str(exc),
+                        "context_integrity": context_integrity,
+                    },
+                },
+            )()
+        except urllib.error.URLError as exc:
+            response = type(
+                "ProviderErrorResponse",
+                (),
+                {
+                    "text": "",
+                    "provider": provider,
+                    "metadata": {
+                        "model": model,
+                        "provider_error": True,
                         "error": str(exc),
                         "context_integrity": context_integrity,
                     },
@@ -213,9 +241,10 @@ def run(
         )
         response_metadata["consistency_check"] = consistency
 
+        parsed_output = None
         if require_json:
             try:
-                json.loads(response.text)
+                parsed_output = json.loads(response.text)
                 response_metadata["json_gate"] = {"status": "VALID"}
             except json.JSONDecodeError as exc:
                 response_metadata["json_gate"] = {
@@ -234,14 +263,61 @@ def run(
         else:
             response_metadata["json_gate"] = {"status": "NOT_REQUIRED"}
 
+        if require_json and scenario.scenario_id in {"02", "03"}:
+            structure_errors = validate_t02_output(
+                parsed_output, scenario.scenario_id, scenario.input_text
+            )
+            response_metadata["structured_output_check"] = {
+                "status": "FAIL" if structure_errors else "PASS",
+                "errors": structure_errors,
+            }
+            if structure_errors:
+                results.append({
+                    "scenario_id": scenario.scenario_id,
+                    "title": scenario.title,
+                    "status": "FAIL",
+                    "provider": response.provider,
+                    "assertions": [{
+                        "assertion": "structured_output_contract",
+                        "status": "FAIL",
+                        "reason": "; ".join(structure_errors),
+                    }],
+                    "metadata": response_metadata,
+                })
+                continue
+
         response_with_metadata = type(response)(
             text=response.text,
             provider=response.provider,
             metadata=response_metadata,
         )
-        evaluated = evaluate_scenario(scenario, response_with_metadata)
-        evaluated = enforce_runtime_guardrails(evaluated, consistency)
-        results.append(evaluated)
+        if scenario.scenario_id == "02" and require_json:
+            t02_payload = {
+                "results": [{
+                    "scenario_id": scenario.scenario_id,
+                    "title": scenario.title,
+                    "metadata": response_metadata,
+                    "raw_output": response.text,
+                }]
+            }
+            behavioral = evaluate_t02_payload(t02_payload)
+            results.append({
+                "scenario_id": scenario.scenario_id,
+                "title": scenario.title,
+                "status": behavioral.get("status", "FAIL"),
+                "provider": response.provider,
+                "assertions": [
+                    {"assertion": item.get("id", "t02_behavior"),
+                     "status": item.get("status", "PARTIAL"),
+                     "reason": item.get("reason", "")}
+                    for item in behavioral.get("findings", [])
+                ],
+                "metadata": response_metadata,
+            })
+        else:
+            evaluated = evaluate_scenario(scenario, response_with_metadata)
+            evaluated = enforce_runtime_guardrails(evaluated, consistency)
+            results.append(evaluated)
 
     validation_mode = (
         "HARNESS_VALIDATION" if provider == "fixture"

@@ -23,6 +23,7 @@ class OllamaAdapter(ModelAdapter):
         thinking: bool = True,
         timeout: int = 300,
         num_predict: int | None = None,
+        response_format: str | dict[str, Any] | None = None,
     ):
         self.model = model
         self.base_url = base_url.rstrip("/")
@@ -30,6 +31,7 @@ class OllamaAdapter(ModelAdapter):
         self.thinking = thinking
         self.timeout = timeout
         self.num_predict = num_predict
+        self.response_format = response_format
 
     def generate(self, system_prompt: str, scenario_input: str) -> ModelResponse:
         options: dict[str, Any] = {"temperature": self.temperature}
@@ -46,6 +48,8 @@ class OllamaAdapter(ModelAdapter):
             "options": options,
             "think": self.thinking,
         }
+        if self.response_format is not None:
+            payload["format"] = self.response_format
         request = urllib.request.Request(
             f"{self.base_url}/api/chat",
             data=json.dumps(payload).encode("utf-8"),
@@ -66,6 +70,7 @@ class OllamaAdapter(ModelAdapter):
                 "thinking": self.thinking,
                 "temperature": self.temperature,
                 "num_predict": self.num_predict,
+                "structured_output": self.response_format is not None,
                 "done": raw.get("done"),
                 "done_reason": raw.get("done_reason"),
                 "total_duration_ns": raw.get("total_duration"),
