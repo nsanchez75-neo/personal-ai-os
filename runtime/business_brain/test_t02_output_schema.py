@@ -84,6 +84,18 @@ class T02OutputSchemaTests(unittest.TestCase):
         self.assertIn("comparison_0_information_cost_unknown_status_contradicts_evidence", errors)
         self.assertIn("comparison_0_reversibility_unknown_status_contradicts_evidence", errors)
 
+    def test_undefined_offer_blocks_negative_inference_from_no_payment(self):
+        self.data["priority"]["comparisons"] = self.data["priority"]["comparisons"][:2]
+        self.data["experiment"]["evidence_against"] = (
+            "No payment or binding commitment would indicate lack of willingness to pay."
+        )
+        errors = validate_t02_output(
+            self.data,
+            "03",
+            "The offer price is stated, but service scope and deliverables have not been specified.",
+        )
+        self.assertIn("defined_offer_unobserved_payment_cannot_be_negative_evidence", errors)
+
     def test_output_contract_rejects_overlong_fields_and_excess_comparisons(self):
         self.data["priority"]["reason"] = "r" * 601
         errors = validate_t02_output(self.data, "02", self.input)
@@ -96,4 +108,3 @@ class T02OutputSchemaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

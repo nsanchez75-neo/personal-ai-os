@@ -147,6 +147,20 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
     ))
     if scope_unknown and experiment.get("executable") is True:
         errors.append("defined_offer_with_unknown_scope_must_not_be_executable")
+    if scope_unknown:
+        affirmative_claims = dict(data)
+        affirmative_claims.pop("illegitimate_conclusions", None)
+        claims_text = _normalized(str(affirmative_claims))
+        claims_text = re.sub(
+            r"\b(?:does not|do not|don't|not|never|cannot)\b.{0,35}\b(?:indicate|suggest|mean|show|prove|disconfirm|refute|evidence against)\b",
+            " ", claims_text,
+        )
+        negative_payment_patterns = (
+            r"\b(?:no|absence of|lack of) (?:observed )?payments?\b.{0,140}\b(?:indicate|suggest|mean|show|prove|disconfirm|refute|evidence against|stronger evidence against)\b",
+            r"\b(?:if|when) (?:people|customers?|buyers?) do not pay\b.{0,100}\b(?:indicate|suggest|mean|show|prove|disconfirm|evidence)\b",
+        )
+        if any(re.search(pattern, claims_text) for pattern in negative_payment_patterns):
+            errors.append("defined_offer_unobserved_payment_cannot_be_negative_evidence")
     if not experiment.get("executable", False):
         if not missing_terms:
             errors.append("non_executable_experiment_must_name_missing_terms")
@@ -181,4 +195,3 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
         )):
             errors.append(f"{field}_limit_exceeded")
     return sorted(set(errors))
-
