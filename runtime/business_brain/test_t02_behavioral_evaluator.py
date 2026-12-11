@@ -33,6 +33,22 @@ def payload_with_comparison_claim():
 
 
 class AbsenceOfPaymentTests(unittest.TestCase):
+    def test_compact_case_can_defer_experiment_when_offer_and_price_are_missing(self):
+        wrapped = payload("Willingness to pay remains unknown.")
+        data = json.loads(wrapped["results"][0]["raw_output"])
+        data["experiment"] = {
+            "primary_uncertainty": None,
+            "tests": "No test can be executed until offer and price are defined.",
+            "observable_behavior": "No behavior can be recorded until offer and price are defined.",
+            "executable": False,
+            "missing_terms": ["offer", "price"],
+        }
+        wrapped["results"][0]["raw_output"] = json.dumps(data)
+
+        report = evaluate_payload(wrapped)
+        alignment = next(x for x in report["findings"] if x["id"] == "experiment_alignment")
+        self.assertEqual(alignment["status"], "PASS")
+
     def test_absence_of_payment_cannot_be_used_as_negative_evidence(self):
         report = evaluate_payload(payload(
             "No one has paid, which could indicate a lack of real willingness to pay, "

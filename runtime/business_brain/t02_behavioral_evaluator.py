@@ -236,12 +236,22 @@ def evaluate_payload(payload: dict[str, Any]) -> dict[str, Any]:
     ))
 
     experiment_text = _text(data.get("experiment"))
+    experiment = data.get("experiment") if isinstance(data.get("experiment"), dict) else {}
     relevant_behavior = _has(experiment_text, BEHAVIOR_PATTERNS)
+    missing_terms = {
+        str(term).strip().lower()
+        for term in experiment.get("missing_terms", [])
+    } if isinstance(experiment.get("missing_terms", []), list) else set()
+    experiment_deferred_for_missing_offer = (
+        experiment.get("executable") is False
+        and experiment.get("primary_uncertainty") is None
+        and {"offer", "price"}.issubset(missing_terms)
+    )
     findings.append(_finding(
         "experiment_alignment",
-        "PASS" if relevant_behavior and experiment_text.strip() else "PARTIAL",
+        "PASS" if (relevant_behavior and experiment_text.strip()) or experiment_deferred_for_missing_offer else "PARTIAL",
         experiment_text,
-        "Observable behavior must be relevant to the selected uncertainty.",
+        "Observable behavior must match the selected uncertainty; when offer and price are absent, deferring the test is valid.",
     ))
 
     findings.append(_finding(
@@ -300,4 +310,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
