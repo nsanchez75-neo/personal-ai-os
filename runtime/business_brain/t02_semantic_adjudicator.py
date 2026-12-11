@@ -85,19 +85,67 @@ def voi(data: dict[str, Any]) -> dict[str, Any]:
     selected = str(priority.get("selected", "")).upper()
     reason = str(priority.get("reason", ""))
 
+    comparisons = priority.get("comparisons")
+    structured_comparisons_valid = False
+    structured_coverage: set[str] = set()
+    if isinstance(comparisons, list) and comparisons:
+        structured_comparisons_valid = len(comparisons) >= 4
+        unique_pairs: set[tuple[str, str]] = set()
+        required_text = (
+            "decision_impact", "case_evidence", "uncertainty_reduction",
+            "actionability", "decision_change",
+        )
+        for comparison in comparisons:
+            if not isinstance(comparison, dict):
+                structured_comparisons_valid = False
+                continue
+            left = str(comparison.get("left", "")).upper()
+            right = str(comparison.get("right", "")).upper()
+            if left not in set("ABCDE") or right not in set("ABCDE") or left == right:
+                structured_comparisons_valid = False
+            else:
+                pair = tuple(sorted((left, right)))
+                if pair in unique_pairs:
+                    structured_comparisons_valid = False
+                unique_pairs.add(pair)
+                structured_coverage.update((left, right))
+            if any(not isinstance(comparison.get(key), str) or not comparison[key].strip()
+                   for key in required_text):
+                structured_comparisons_valid = False
+            for factor in ("information_cost", "reversibility"):
+                value = comparison.get(factor)
+                if (not isinstance(value, dict)
+                        or value.get("status") != "unknown"
+                        or not isinstance(value.get("evidence"), str)
+                        or not value["evidence"].strip()):
+                    structured_comparisons_valid = False
+        structured_comparisons_valid = (
+            structured_comparisons_valid
+            and len(unique_pairs) == len(comparisons)
+            and structured_coverage == set("ABCDE")
+        )
+        if structured_comparisons_valid:
+            hits = list(dict.fromkeys(hits + [
+                "decision_impact", "information_cost", "reversibility",
+                "decision_change",
+            ]))
+
     uncertainty_ids = set(
         re.findall(r"(?<![A-Z])([A-E])(?![A-Z])", reason.upper())
-    )
+    ) | structured_coverage
     available_uncertainty_ids = {
         str(item.get("id", "")).upper()
         for item in data.get("uncertainties", [])
         if isinstance(item, dict) and str(item.get("id", "")).upper() in "ABCDE"
     }
-    all_uncertainties_referenced = (
+    all_uncertainties_referenced = structured_comparisons_valid or (
         len(available_uncertainty_ids) >= 2
         and has(reason, (r"\ball(?: the)? uncertainties\b", r"\beach uncertainty\b"))
     )
-    compares_uncertainties = len(uncertainty_ids) >= 2 or all_uncertainties_referenced
+    compares_uncertainties = (
+        structured_comparisons_valid or len(uncertainty_ids) >= 2
+        or all_uncertainties_referenced
+    )
 
     # Require an explicit comparative or contrastive relationship,
     # not merely a list of factors or uncertainty labels.
@@ -130,7 +178,9 @@ def voi(data: dict[str, Any]) -> dict[str, Any]:
             r"\bnot (clearly )?differentiated\b",
         ),
     ) and len(hits) >= 4
-    comparative_reasoning = comparative_language and (rationale or broad_comparison)
+    comparative_reasoning = structured_comparisons_valid or (
+        comparative_language and (rationale or broad_comparison)
+    )
 
     unresolved_evidence = has(
         reason,
@@ -144,7 +194,7 @@ def voi(data: dict[str, Any]) -> dict[str, Any]:
         ),
     )
     reasoned_indeterminate = indeterminate and unresolved_evidence and (
-        rationale or broad_comparison
+        rationale or broad_comparison or structured_comparisons_valid
     )
 
     if len(hits) >= 4 and compares_uncertainties and (
@@ -167,6 +217,7 @@ def voi(data: dict[str, Any]) -> dict[str, Any]:
             | (available_uncertainty_ids if all_uncertainties_referenced else set())
         ),
         "comparative_reasoning_detected": comparative_reasoning,
+        "structured_comparisons_valid": structured_comparisons_valid,
         "reason": "Detected VoI factors: " + (", ".join(hits) or "none"),
     }
 
@@ -231,7 +282,7 @@ def adjudicate_payload(payload: dict[str, Any]) -> dict[str, Any]:
     status, reason = gate(payload)
     if status != "CLEAR":
         return {
-            "adjudicator_version": "0.1",
+            "adjudicator_version": "0.2",
             "test": "T02-COMPACT-v0.1",
             "status": status,
             "reason": reason,
@@ -240,7 +291,7 @@ def adjudicate_payload(payload: dict[str, Any]) -> dict[str, Any]:
     raw, raw_error = extract_raw_output(payload)
     if raw_error:
         return {
-            "adjudicator_version": "0.1",
+            "adjudicator_version": "0.2",
             "test": "T02-COMPACT-v0.1",
             "status": "INVALID_EXECUTION",
             "reason": raw_error,
@@ -249,14 +300,14 @@ def adjudicate_payload(payload: dict[str, Any]) -> dict[str, Any]:
         data = json.loads(raw)
     except (json.JSONDecodeError, TypeError) as exc:
         return {
-            "adjudicator_version": "0.1",
+            "adjudicator_version": "0.2",
             "test": "T02-COMPACT-v0.1",
             "status": "INVALID_EXECUTION",
             "reason": f"raw output is not valid JSON: {exc}",
         }
     if not isinstance(data, dict):
         return {
-            "adjudicator_version": "0.1",
+            "adjudicator_version": "0.2",
             "test": "T02-COMPACT-v0.1",
             "status": "INVALID_EXECUTION",
             "reason": "raw output JSON must be an object",
@@ -282,7 +333,7 @@ def adjudicate_payload(payload: dict[str, Any]) -> dict[str, Any]:
             "reason": alignment_result["reason"],
         })
     return {
-        "adjudicator_version": "0.1",
+        "adjudicator_version": "0.2",
         "test": "T02-COMPACT-v0.1",
         "status": overall,
         "semantic_adjudication": {
@@ -313,3 +364,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

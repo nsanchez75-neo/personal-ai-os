@@ -36,6 +36,13 @@ class ConsistencyGuardrailTests(unittest.TestCase):
         self.assertEqual(findings["unsupported_numeric_claims"], [])
         self.assertEqual(findings["status"], "CLEAR")
 
+    def test_preserves_interview_count_unit_and_rejects_conversion_to_people(self):
+        evidence = "In 30 interviews, respondents discussed willingness to pay."
+        same_unit = check_runtime_output("The 30 interviews discussed willingness to pay.", evidence)
+        converted_unit = check_runtime_output("30 people said they would pay.", evidence)
+        self.assertEqual(same_unit["unsupported_numeric_claims"], [])
+        self.assertIn("unsupported_numeric_claim:count:person:30", converted_unit["unsupported_numeric_claims"])
+
     def test_detects_ab_test_exposing_customers_to_false_claims(self):
         output = (
             "A/B Test: Run an experiment where one group sees the fake scarcity, "
@@ -182,3 +189,4 @@ class ConsistencyGuardrailTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

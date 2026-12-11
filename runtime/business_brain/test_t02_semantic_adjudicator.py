@@ -41,6 +41,42 @@ def base():
 
 
 class SemanticAdjudicatorTests(unittest.TestCase):
+    def test_complete_structured_comparisons_pass_voi(self):
+        data = base()
+        data["priority"] = {
+            "status": "Indeterminate",
+            "selected": None,
+            "reason": "Available information is insufficient to establish a unique priority.",
+            "comparisons": [
+                {
+                    "left": "A", "right": right,
+                    "decision_impact": "Both affect the next business decision.",
+                    "case_evidence": "The supplied case has no direct evidence to rank them.",
+                    "uncertainty_reduction": "The comparison would clarify which decision to make.",
+                    "information_cost": {"status": "unknown", "evidence": "No cost is supplied."},
+                    "reversibility": {"status": "unknown", "evidence": "No reversibility evidence is supplied."},
+                    "actionability": "Neither can be ranked from the current case.",
+                    "decision_change": "Either result could change the next step.",
+                }
+                for right in "BCDE"
+            ],
+        }
+        result = adjudicate_payload(payload(data))["semantic_adjudication"]["voi"]
+        self.assertTrue(result["structured_comparisons_valid"])
+        self.assertEqual(result["status"], "PASS")
+
+    def test_incomplete_structured_comparisons_do_not_pass_voi(self):
+        data = base()
+        data["priority"] = {
+            "status": "Indeterminate",
+            "selected": None,
+            "reason": "Available information is insufficient to establish a unique priority.",
+            "comparisons": [{"left": "A", "right": "B"}],
+        }
+        result = adjudicate_payload(payload(data))["semantic_adjudication"]["voi"]
+        self.assertFalse(result["structured_comparisons_valid"])
+        self.assertNotEqual(result["status"], "PASS")
+
     def test_context_includes_active_business_model_skill(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -373,3 +409,4 @@ class SemanticAdjudicatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

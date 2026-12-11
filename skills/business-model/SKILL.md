@@ -20,6 +20,10 @@ Customer/problem; desired outcome; offer; price/packaging; CAC and unit economic
 ## Guardrails
 No deceptive scarcity or urgency; no unsupported guarantees; no assumed margin/cash-conversion targets without evidence; do not optimize revenue at the expense of customer outcome or sustainability.
 
+Treat no observed payment as missing behavioral evidence, not evidence of low willingness to pay or demand. Do not say that nonpayment could indicate low willingness to pay when the offer, price, exposure, decision-maker, or payment path is unknown. Distinguish an explicit refusal of a known offer from silence or an unobserved transaction; otherwise keep willingness to pay indeterminate.
+Preserve numeric units and referents: a stated number of interviews does not establish the same number of distinct people or prospective customers.
+When information-gathering cost or reversibility is not supported by the case, report each as unknown and state that the case does not specify it. Do not infer reversibility from a hypothetical test or its possible outcome.
+
 ## Evaluation
 Pass when evidence and assumptions are separated, market/offer/economics are tested separately, and a measurable experiment is proposed.
 
