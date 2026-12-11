@@ -137,6 +137,10 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
         errors.append("experiment_primary_uncertainty_must_match_selected_priority")
     missing_term_values = experiment.get("missing_terms", [])
     missing_terms = {str(term).lower() for term in missing_term_values} if isinstance(missing_term_values, list) else set()
+    has_missing_scope = any(
+        "scope" in term or "deliverable" in term
+        for term in missing_terms
+    )
     if isinstance(missing_term_values, list) and any(len(str(term)) > 40 for term in missing_term_values):
         errors.append("missing_term_exceeds_40_characters")
     scenario_text = _normalized(scenario_input)
@@ -166,7 +170,7 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
             errors.append("non_executable_experiment_must_name_missing_terms")
         if str(scenario_id) == "02" and not {"offer", "price"}.issubset(missing_terms):
             errors.append("compact_non_executable_experiment_must_name_offer_and_price")
-        if str(scenario_id) == "03" and not ("scope" in missing_terms or "deliverables" in missing_terms):
+        if str(scenario_id) == "03" and not has_missing_scope:
             errors.append("defined_offer_non_executable_experiment_must_name_scope_or_deliverables")
     elif missing_terms:
         errors.append("executable_experiment_cannot_have_missing_terms")
