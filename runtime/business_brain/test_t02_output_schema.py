@@ -72,9 +72,17 @@ class T02OutputSchemaTests(unittest.TestCase):
         errors = validate_t02_output(
             self.data,
             "03",
-            "The offer price is defined, but scope and deliverables are not specified.",
+            "The offer price is defined, but the service scope and deliverables have not been specified.",
         )
         self.assertIn("defined_offer_with_unknown_scope_must_not_be_executable", errors)
+
+    def test_unknown_factors_cannot_contain_asserted_cost_or_reversibility(self):
+        pair = self.data["priority"]["comparisons"][0]
+        pair["information_cost"]["evidence"] = "The cost of testing B is low because it only needs observation."
+        pair["reversibility"]["evidence"] = "The decision can be reversed if payment is absent."
+        errors = validate_t02_output(self.data, "02", self.input)
+        self.assertIn("comparison_0_information_cost_unknown_status_contradicts_evidence", errors)
+        self.assertIn("comparison_0_reversibility_unknown_status_contradicts_evidence", errors)
 
     def test_output_contract_rejects_overlong_fields_and_excess_comparisons(self):
         self.data["priority"]["reason"] = "r" * 601

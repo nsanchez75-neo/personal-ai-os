@@ -106,6 +106,25 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
                 errors.append(f"comparison_{index}_{factor}_evidence_exceeds_140_characters")
             elif str(scenario_id) in {"02", "03"} and value.get("status") != "unknown":
                 errors.append(f"comparison_{index}_{factor}_must_be_unknown_without_case_evidence")
+            elif value.get("status") == "unknown":
+                evidence = _normalized(str(value.get("evidence", "")))
+                uncertainty_markers = (
+                    r"\bunknown\b", r"\bnot (?:yet )?(?:stated|provided|specified|known|available)\b",
+                    r"\bunavailable\b", r"\bmissing\b", r"\bno (?:evidence|information|cost|reversibility)\b",
+                    r"\binsufficient\b", r"\bcannot (?:determine|assess)\b",
+                )
+                if not any(re.search(pattern, evidence) for pattern in uncertainty_markers):
+                    errors.append(f"comparison_{index}_{factor}_unknown_status_requires_unknown_evidence")
+                if factor == "information_cost" and re.search(
+                    r"\b(?:low|high|cheap|expensive) cost\b|\bcost\b.{0,40}\b(?:is|are)\s+(?:low|high|cheap|expensive)\b",
+                    evidence,
+                ):
+                    errors.append(f"comparison_{index}_{factor}_unknown_status_contradicts_evidence")
+                if factor == "reversibility" and re.search(
+                    r"\b(?:can|could|will) be reversed\b|\b(?:is|are|would be)\s+(?:easily )?(?:reversible|irreversible)\b",
+                    evidence,
+                ):
+                    errors.append(f"comparison_{index}_{factor}_unknown_status_contradicts_evidence")
     if len(pairs) != len(comparisons):
         errors.append("comparison_pairs_must_be_unique")
     if str(scenario_id) == "02" and covered != set(IDS):
@@ -122,8 +141,8 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
         errors.append("missing_term_exceeds_40_characters")
     scenario_text = _normalized(scenario_input)
     scope_unknown = str(scenario_id) == "03" and bool(re.search(
-        r"\b(?:scope|deliverables?)\b.{0,100}\b(?:not specified|not provided|unknown|missing|undefined)\b"
-        r"|\b(?:not specified|not provided|unknown|missing|undefined)\b.{0,100}\b(?:scope|deliverables?)\b",
+        r"\b(?:scope|deliverables?)\b.{0,100}\b(?:not\s+(?:been\s+)?(?:specified|provided)|unknown|missing|undefined)\b"
+        r"|\b(?:not\s+(?:been\s+)?(?:specified|provided)|unknown|missing|undefined)\b.{0,100}\b(?:scope|deliverables?)\b",
         scenario_text,
     ))
     if scope_unknown and experiment.get("executable") is True:

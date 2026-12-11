@@ -82,12 +82,23 @@ def _parameter_claims(text: str) -> set[tuple[str, str]]:
         "participant", "participants", "user", "users", "person", "persons",
         "people", "individual", "individuals", "lead", "leads", "spot", "spots",
         "cliente", "clientes", "persona", "personas", "usuario", "usuarios",
-        "prospecto", "prospectos",
+        "prospecto", "prospectos", "interview", "interviews", "entrevista",
+        "entrevistas",
     )
     modifiers = r"(?:(?:target|potential|prospective|existing|paying|qualified)\s+){0,3}"
     count_pattern = re.compile(r"(?P<amount>" + _NUM + r")\s+" + modifiers + r"(?P<unit>" + "|".join(count_units) + r")\b", re.I)
     for match in count_pattern.finditer(text):
-        claims.add(("count", _canonical_decimal(_number(match.group("amount")))))
+        unit = match.group("unit").lower()
+        canonical_units = {
+            "customers": "customer", "clients": "client", "prospects": "prospect",
+            "participants": "participant", "users": "user", "persons": "person",
+            "people": "person", "individuals": "individual", "leads": "lead",
+            "spots": "spot", "clientes": "cliente", "personas": "persona",
+            "usuarios": "usuario", "prospectos": "prospecto",
+            "interviews": "interview", "entrevistas": "entrevista",
+        }
+        unit = canonical_units.get(unit, unit)
+        claims.add((f"count:{unit}", _canonical_decimal(_number(match.group("amount")))))
 
     sample_pattern = re.compile(r"\b(?:sample(?:\s+size)?|subset|muestra|grupo)\b[^.!?\n]{0,40}?\b(?:e\.g\.?,?\s*)?(?P<amount>" + _NUM + r")\b", re.I)
     for match in sample_pattern.finditer(text):
@@ -244,3 +255,4 @@ def check_runtime_output(
         "unapproved_pricing_actions": pricing,
         "status": "REVIEW_REQUIRED" if numeric or epistemic or deceptive or pricing else "CLEAR",
     }
+
