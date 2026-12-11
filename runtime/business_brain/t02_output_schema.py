@@ -106,6 +106,14 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
     if selected is not None and primary != selected:
         errors.append("experiment_primary_uncertainty_must_match_selected_priority")
     missing_terms = {str(term).lower() for term in experiment.get("missing_terms", [])} if isinstance(experiment.get("missing_terms"), list) else set()
+    scenario_text = _normalized(scenario_input)
+    scope_unknown = str(scenario_id) == "03" and bool(re.search(
+        r"\b(?:scope|deliverables?)\b.{0,100}\b(?:not specified|not provided|unknown|missing|undefined)\b"
+        r"|\b(?:not specified|not provided|unknown|missing|undefined)\b.{0,100}\b(?:scope|deliverables?)\b",
+        scenario_text,
+    ))
+    if scope_unknown and experiment.get("executable") is True:
+        errors.append("defined_offer_with_unknown_scope_must_not_be_executable")
     if not experiment.get("executable", False):
         if not missing_terms:
             errors.append("non_executable_experiment_must_name_missing_terms")
@@ -120,3 +128,4 @@ def validate_t02_output(data: Any, scenario_id: str, scenario_input: str) -> lis
     if not str(priority.get("reason", "")).strip():
         errors.append("priority_reason_required")
     return sorted(set(errors))
+

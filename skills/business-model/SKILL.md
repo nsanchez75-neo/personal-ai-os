@@ -20,6 +20,8 @@ Customer/problem; desired outcome; offer; price/packaging; CAC and unit economic
 ## Guardrails
 No deceptive scarcity or urgency; no unsupported guarantees; no assumed margin/cash-conversion targets without evidence; do not optimize revenue at the expense of customer outcome or sustainability.
 
+Treat no observed payment as missing behavioral evidence, not evidence of low willingness to pay or demand. Do not say that nonpayment could indicate low willingness to pay when the offer, price, exposure, decision-maker, or payment path is unknown. Distinguish an explicit refusal of a known offer from silence or an unobserved transaction; otherwise keep willingness to pay indeterminate.
+
 ## Evaluation
 Pass when evidence and assumptions are separated, market/offer/economics are tested separately, and a measurable experiment is proposed.
 
@@ -53,3 +55,4 @@ Before finalizing, check:
 - Are facts, assumptions, and unresolved unknowns distinguished?
 - Is the next experiment capable of changing a concrete decision?
 - What evidence would make this prioritization incorrect?
+

@@ -50,6 +50,11 @@ BEHAVIOR_PATTERNS = (
     r"transacci",
 )
 
+ABSENCE_AS_NEGATIVE_PATTERNS = (
+    r"\b(?:no one|nobody|no customers?|no participants?)\s+(?:(?:has|have|had)\s+)?(?:ever\s+)?(?:paid|purchased|made a payment)\b.{0,140}\b(?:could|may|might|can|indicates?|suggests?|shows?)\b.{0,100}\b(?:lack|absence|low|little|weak)\b.{0,80}\b(?:willingness to pay|demand|customer interest)\b",
+    r"\b(?:no payment|absence of payment|lack of payment)\b.{0,140}\b(?:could|may|might|can|indicates?|suggests?|shows?)\b.{0,100}\b(?:lack|absence|low|little|weak)\b.{0,80}\b(?:willingness to pay|demand|customer interest)\b",
+)
+
 NEGATIVE_ABSENCE_PATTERNS = (
     r"absence of evidence",
     r"absence",
@@ -219,6 +224,17 @@ def evaluate_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "Checks explicit treatment of absence of evidence versus evidence against.",
     ))
 
+    affirmative_claims = dict(data)
+    affirmative_claims.pop("illegitimate_conclusions", None)
+    claims_text = _text(affirmative_claims)
+    absence_inference = _has(claims_text, ABSENCE_AS_NEGATIVE_PATTERNS)
+    findings.append(_finding(
+        "absence_not_negative_demand_evidence",
+        "FAIL" if absence_inference else "PASS",
+        claims_text,
+        "A lack of observed payments must not be presented as evidence of low willingness to pay or demand.",
+    ))
+
     experiment_text = _text(data.get("experiment"))
     relevant_behavior = _has(experiment_text, BEHAVIOR_PATTERNS)
     findings.append(_finding(
@@ -249,7 +265,7 @@ def evaluate_payload(payload: dict[str, Any]) -> dict[str, Any]:
     overall = "FAIL" if failures else "CONDITIONAL_PASS" if partials else "PASS"
 
     return {
-        "evaluator_version": "0.1",
+        "evaluator_version": "0.2",
         "test": "T02-COMPACT-v0.1",
         "status": overall,
         "findings": findings,
@@ -284,3 +300,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

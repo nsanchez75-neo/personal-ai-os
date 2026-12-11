@@ -62,6 +62,17 @@ class T02OutputSchemaTests(unittest.TestCase):
         errors = validate_t02_output(self.data, "03", "A defined offer but scope is missing.")
         self.assertIn("defined_offer_non_executable_experiment_must_name_scope_or_deliverables", errors)
 
+    def test_defined_offer_cannot_be_executable_when_scope_is_unknown(self):
+        self.data["experiment"]["executable"] = True
+        self.data["experiment"]["missing_terms"] = []
+        errors = validate_t02_output(
+            self.data,
+            "03",
+            "The offer price is defined, but scope and deliverables are not specified.",
+        )
+        self.assertIn("defined_offer_with_unknown_scope_must_not_be_executable", errors)
+
 
 if __name__ == "__main__":
     unittest.main()
+
